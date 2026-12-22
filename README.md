@@ -2,13 +2,13 @@
 
 **A flight recorder for CNC machines.** Replay the minute before a machine trips, inspect the first warning, and test how much time an alert could have bought.
 
-[Download the offline demo](https://raw.githubusercontent.com/Abinavmoto/Blackbox-cnc/main/docs/index.html) · [Watch the 30-second walkthrough](media/walkthrough.mp4) · [Explore the recordings](src/recorder.ts)
+[**Launch the live demo**](https://abinavmoto.github.io/Blackbox-cnc/) · [Download the offline demo](https://raw.githubusercontent.com/Abinavmoto/Blackbox-cnc/main/docs/index.html) · [Watch the 30-second walkthrough](media/walkthrough.mp4) · [Explore the recordings](src/recorder.ts)
 
 ![BLACKBOX at 14:31:49 with four synchronized sensor traces, a spindle diagram, and the first coolant pressure warning highlighted](media/blackbox.png)
 
 ## Investigate a trip
 
-Download [the single HTML file](docs/index.html) using GitHub’s **Download raw file** button and open it in your browser. The demo runs offline, including the fonts. No account, API key, or machine connection is needed.
+[Open BLACKBOX in your browser](https://abinavmoto.github.io/Blackbox-cnc/) or download [the single HTML file](docs/index.html) using GitHub’s **Download raw file** button and open it in your browser. The demo runs offline, including the fonts. No account, API key, or machine connection is needed.
 
 1. **Drag across the chart.** The playhead updates the spindle diagram, signal values and event log together. Use the arrow keys for one-second steps.
 2. **Choose Investigate.** Inspect the simulated tool calls in **Tool trace**. Select a call to jump to the sample behind its finding.
