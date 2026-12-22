@@ -1,0 +1,30 @@
+{
+  "name": "blackbox-cnc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Replay CNC incidents, inspect synchronized telemetry and test early warning rules in an offline browser demo.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.js",
+    "check": "npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "solid-js": "1.9.21"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.20",
+    "@babel/preset-typescript": "7.29.17",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "babel-preset-solid": "1.9.19",
+    "esbuild": "0.28.1",
+    "playwright": "1.66.0",
+    "pngjs": "7.0.0",
+    "typescript": "5.9.3"
+  }
+}

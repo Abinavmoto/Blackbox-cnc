@@ -1,0 +1,5 @@
+* text=auto eol=lf
+vendor/overprint/** linguist-vendored
+docs/index.html linguist-generated
+*.png binary
+*.mp4 binary

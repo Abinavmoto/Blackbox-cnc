@@ -1,0 +1,170 @@
+.op-network {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+}
+.op-net-bar,
+.op-net-bar > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.op-net-bar {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.op-net-bar button {
+  min-width: var(--op-control-0);
+  min-height: var(--op-control-0);
+  padding: 3px 7px;
+  background: var(--op-panel);
+  border: 1px solid var(--op-edge);
+  font: 12px var(--op-mono);
+}
+@media (pointer: coarse) {
+  .op-net-bar button {
+    min-width: var(--op-control-1);
+    min-height: var(--op-control-1);
+  }
+}
+.op-net-bar button[aria-pressed="true"] {
+  background: var(--op-selected);
+  color: var(--op-on-selected);
+}
+.op-net-bar button:enabled:hover {
+  border-color: var(--op-action);
+  box-shadow: 2px 2px 0 var(--op-rule);
+}
+.op-net-viewport {
+  overflow: auto;
+  max-height: min(62dvh, 520px);
+  border: 1px solid var(--op-rule);
+  background-color: var(--op-paper);
+  background-image: radial-gradient(var(--op-rule) 0.85px, transparent 1px);
+  background-size: 15px 15px;
+  cursor: grab;
+  user-select: none;
+}
+.op-net-viewport:active {
+  cursor: grabbing;
+}
+.op-net-size {
+  margin: auto;
+  overflow: hidden;
+}
+.op-net-plane {
+  position: relative;
+  transform-origin: 0 0;
+}
+.op-link {
+  fill: none;
+  stroke: var(--op-edge);
+  stroke-width: 1.5;
+  transition: stroke var(--op-motion-0);
+}
+.op-link[data-lit="true"] {
+  stroke: var(--op-cyan);
+  stroke-width: 2.5;
+}
+.op-link[data-running="true"] {
+  stroke-dasharray: 5 5;
+  animation: op-transfer 1s linear infinite;
+}
+@keyframes op-transfer {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.op .op-node {
+  display: grid;
+  position: absolute;
+  grid-template-columns: 21px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-content: center;
+  text-align: left;
+  padding: 7px 9px;
+  background: var(--op-panel);
+  border: 1px solid var(--op-edge);
+  box-shadow: 3px 3px 0 var(--op-rule);
+  animation: op-node-in var(--op-motion-1) ease-out backwards;
+  transition: box-shadow var(--op-motion-0);
+}
+.op-node span {
+  grid-row: 1/3;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  height: 21px;
+  background: var(--op-well);
+  color: var(--op-ink);
+  font-weight: 650;
+}
+.op-node[data-state="done"] span {
+  background: var(--op-green);
+  color: #151515;
+}
+.op-node[data-state="running"] span {
+  background: var(--op-lilac);
+  color: #151515;
+}
+.op-node[data-state="failed"] span {
+  background: var(--op-danger);
+  color: var(--op-panel);
+}
+.op-node b,
+.op-node small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.op-node b {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  font-weight: 610;
+}
+.op-node small {
+  color: var(--op-muted);
+  font: 11px var(--op-mono);
+}
+.op .op-node:hover {
+  border-color: var(--op-action);
+  box-shadow: 3px 3px 0 var(--op-action);
+}
+.op .op-node[aria-pressed="true"] {
+  background: var(--op-selected);
+  color: var(--op-on-selected);
+  border-color: var(--op-ink);
+  box-shadow: 4px 4px 0 var(--op-action);
+}
+.op-node[aria-pressed="true"] small {
+  color: inherit;
+}
+.op-net-summary {
+  font: 12px/1.6 var(--op-mono);
+  overflow-wrap: anywhere;
+}
+.op-net-summary summary {
+  padding-block: 9px;
+  cursor: pointer;
+}
+.op-net-summary ul {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+@keyframes op-node-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(5px);
+  }
+}
+@media (forced-colors: active) {
+  .op-link {
+    stroke: CanvasText;
+  }
+  .op .op-node[aria-pressed="true"],
+  .op-net-bar button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
