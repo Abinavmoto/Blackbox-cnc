@@ -59,18 +59,25 @@ for (const name of ["geist", "geist-mono"]) {
 // Keep the page portable between static hosting and file:// by inlining every dependency.
 const escapeScript = (text) => text.replace(/<\/script/gi, "<\\/script");
 const html = `<!doctype html>
-<html lang="en" data-theme="overprint-ink">
+<html lang="en" data-theme="overprint-pop">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Replay synthetic CNC incidents, inspect sensor data and compare early warning rules offline.">
+<meta name="description" content="A CNC spindle trips. Rewind 18 seconds, see what changed and test an earlier warning in two simulated recordings.">
+<meta property="og:title" content="BLACKBOX · CNC flight recorder">
+<meta property="og:description" content="The spindle tripped. What changed first? Replay the last minute and test your own warning rule.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://abinavmoto.github.io/Blackbox-cnc/">
+<meta property="og:image" content="https://raw.githubusercontent.com/Abinavmoto/Blackbox-cnc/main/media/blackbox.png">
+<meta property="og:image:alt" content="Four sensor traces and a spindle diagram show coolant pressure falling 18 seconds before a simulated trip.">
+<meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:">
-<link rel="icon" href="data:,">
-<title>BLACKBOX · Incident recorder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath stroke='%23ff7010' stroke-width='6' d='M3 27 11 5m1 22 8-22m1 22 8-22'/%3E%3C/svg%3E">
+<title>BLACKBOX · CNC flight recorder</title>
 <style>${css}</style>
 </head>
-<body class="op" data-density="comfortable" data-motion="system" data-finish="paper">
+<body class="op" data-density="comfortable" data-motion="system" data-finish="flat">
 <main class="bound" aria-label="BLACKBOX" tabindex="-1"><noscript>Enable JavaScript to replay the synthetic recordings offline.</noscript></main>
 <script type="text/plain" id="credits">${escapeScript(notices.join("\n\n"))}</script>
 <script>${escapeScript(outputFiles[0].text)}</script>

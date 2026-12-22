@@ -11,7 +11,12 @@ import {
   Button,
   Dialog,
   Icon,
+  Badge,
+  Disclosure,
   LiveRegion,
+  Meter,
+  Notice,
+  Table,
   Row,
 } from "../vendor/overprint/src/core";
 import {
@@ -23,6 +28,7 @@ import { TraceWaterfall } from "../vendor/overprint/src/telemetry";
 import { NetworkGraph } from "../vendor/overprint/src/graph";
 import { RankedBars } from "../vendor/overprint/src/charts";
 import { incidents, firstAlert, type Incident, type Signal } from "./recorder";
+import { Deck } from "./deck";
 import { Spindle } from "./spindle";
 
 const channels = [
@@ -44,10 +50,23 @@ type Playback = {
   playing: boolean;
   playingChange: (play: boolean) => void;
   advance: () => void;
+  pin: number | undefined;
+  setPin: (t: number | undefined) => void;
   slider: (e: HTMLInputElement) => void;
 };
 function Signals(p: Playback) {
-  const [speed, setSpeed] = createSignal(4);
+  const [speed, setSpeed] = createSignal(2);
+  const delta = (key: Signal) => {
+    const pin = p.pin;
+    if (pin === undefined) return "";
+    const change = Number(fmt(key, sample()[key] - p.record.samples[pin][key]));
+    return (
+      (change > 0 ? "+" : "") + fmt(key, change) + (key === "load" ? " pp" : "")
+    );
+  };
+  const current = createMemo(() =>
+    p.record.events.filter((e) => e.t <= p.time).at(-1)!,
+  );
   createEffect(() => {
     if (!p.playing) return;
     const timer = window.setInterval(p.advance, 1000 / speed());
@@ -87,13 +106,25 @@ function Signals(p: Playback) {
       .map((r) => r.label + " " + fmt(r.key, sample()[r.key]) + " " + r.unit)
       .join(", ");
   return (
-    <section class="bb-box bb-signals" aria-label="Recorded telemetry">
+    <section class="op-panel bb-signals" aria-label="Recorded telemetry">
       <div class="bb-strip">
         <h2>
           <Icon name="pulse" />
-          Signal replay
+          Signals
         </h2>
-        <span class="bb-meta">60 s / 1 Hz</span>
+        <Button
+          class="bb-pin-toggle"
+          tone="quiet"
+          aria-pressed={p.pin !== undefined}
+          title="Pin a sample, then drag to compare"
+          onClick={() => {
+            p.playingChange(false);
+            p.setPin(p.pin === undefined ? p.time : undefined);
+          }}
+        >
+          <Icon name={p.pin === undefined ? "plus" : "close"} size={15} />
+          {p.pin === undefined ? "Pin reading" : "Unpin " + offset(p.pin)}
+        </Button>
       </div>
       <div class="bb-plot">
         <For each={rows}>
@@ -107,6 +138,9 @@ function Signals(p: Playback) {
                 <div>
                   {fmt(r.key, sample()[r.key])} <small>{r.unit}</small>
                 </div>
+                <Show when={p.pin !== undefined}>
+                  <small class="bb-delta">{delta(r.key)}</small>
+                </Show>
               </div>
               <div class="bb-wave">
                 <svg
@@ -155,6 +189,9 @@ function Signals(p: Playback) {
             )}
           </For>
           <div class="bb-window" style={{ left: marker(onset) }} />
+          <Show when={p.pin !== undefined}>
+            <div class="bb-pin" style={{ left: marker(p.pin!) }} />
+          </Show>
           <div class="bb-cursor" style={{ left: marker(p.time) }} />
           <div
             class="bb-time"
@@ -173,11 +210,27 @@ function Signals(p: Playback) {
             max="60"
             step="1"
             aria-label="Replay position"
-            aria-valuetext={description()}
+            aria-valuetext={
+              description() +
+              (p.pin === undefined
+                ? ""
+                : ". Change from pin " +
+                  rows.map((r) => r.label + " " + delta(r.key)).join(", "))
+            }
+            onKeyDown={(e) => {
+              if (e.key === " ") {
+                e.preventDefault();
+                if (!e.repeat) play();
+              }
+            }}
             value={p.time}
             onInput={(e) => p.seek(+e.currentTarget.value)}
           />
         </div>
+      </div>
+      <div class="bb-moment">
+        <span data-level={current().severity}>{current().title}</span>
+        <time>{sample().time}</time>
       </div>
       <div class="bb-transport">
         <div>
@@ -188,6 +241,7 @@ function Signals(p: Playback) {
             −5s
           </Button>
           <Button
+            tone="primary"
             class="bb-play"
             aria-label={p.playing ? "Pause" : "Play"}
             onClick={play}
@@ -201,6 +255,7 @@ function Signals(p: Playback) {
             +5s
           </Button>
           <select
+            class="op-input"
             aria-label="Playback speed"
             value={speed()}
             onChange={(e) => {
@@ -216,19 +271,26 @@ function Signals(p: Playback) {
             </For>
           </select>
         </div>
-        <time>
-          {sample().time} <span>/ {p.record.end}</span>
-        </time>
+        <span class="op-meta">
+          {p.pin === undefined ? "Drag chart" : "Δ from pin"}
+        </span>
       </div>
     </section>
   );
 }
 
-function RuleLab(p: { record: Incident; jump: (t: number) => void }) {
+function RuleLab(p: {
+  record: Incident;
+  jump: (t: number) => void;
+  threshold: number;
+  count: number;
+  setThreshold: (n: number) => void;
+  setCount: (n: number) => void;
+}) {
   const channel = p.record.id === "coolant" ? "pressure" : "vibration";
   const low = channel === "pressure";
-  const [threshold, setThreshold] = createSignal(4);
-  const [count, setCount] = createSignal(1);
+  const threshold = () => p.threshold;
+  const count = () => p.count;
   const alert = (r: Incident) => firstAlert(r, channel, threshold(), count());
   const here = createMemo(() => alert(p.record));
   const caption = () =>
@@ -239,10 +301,7 @@ function RuleLab(p: { record: Incident; jump: (t: number) => void }) {
       : "No alert in this minute";
   return (
     <>
-      <p>
-        Try the same rule on both recordings. Only consecutive samples count.
-        This changes the simulation only.
-      </p>
+      <p>How much warning would you get?</p>
       <label class="bb-rule">
         {low ? "Pressure below" : "Vibration above"}{" "}
         <b>
@@ -255,7 +314,7 @@ function RuleLab(p: { record: Incident; jump: (t: number) => void }) {
           max={low ? 6 : 12}
           step="0.1"
           value={threshold()}
-          onInput={(e) => setThreshold(+e.currentTarget.value)}
+          onInput={(e) => p.setThreshold(+e.currentTarget.value)}
         />
       </label>
       <label class="bb-rule">
@@ -266,7 +325,7 @@ function RuleLab(p: { record: Incident; jump: (t: number) => void }) {
           min="1"
           max="12"
           value={count()}
-          onInput={(e) => setCount(+e.currentTarget.value)}
+          onInput={(e) => p.setCount(+e.currentTarget.value)}
         />
       </label>
       <RankedBars
@@ -295,6 +354,9 @@ function RuleLab(p: { record: Incident; jump: (t: number) => void }) {
 function Case(p: { record: Incident }) {
   const r = p.record;
   const onset = 60 - r.lead;
+  const [threshold, setThreshold] = createSignal(4);
+  const [count, setCount] = createSignal(1);
+  const [pin, setPin] = createSignal<number>();
   const [time, setTime] = createSignal(onset);
   const [playing, setPlaying] = createSignal(false);
   const sample = () => r.samples[time()];
@@ -311,6 +373,7 @@ function Case(p: { record: Incident }) {
   let timer: number | undefined;
   let investigation!: HTMLElement;
   let invoke!: HTMLButtonElement;
+  let approval!: HTMLDivElement;
   onCleanup(() => window.clearTimeout(timer));
   function seek(t: number) {
     setPlaying(false);
@@ -330,24 +393,32 @@ function Case(p: { record: Incident }) {
   function run(i: number) {
     window.clearTimeout(timer);
     setStage(i);
-    if (done()) {
-      seek(onset);
-      return;
-    }
-    seek(r.checks[i].t);
-    if (!failed()) timer = window.setTimeout(() => run(i + 1), 850);
+    // The review reads the recording independently of playback. A scrub,
+    // pin or modal during review always belongs to the person using it.
+    if (!done() && !failed()) timer = window.setTimeout(() => run(i + 1), 850);
+  }
+  function clearReview() {
+    window.clearTimeout(timer);
+    setStage(-1);
+    setRetried(false);
+    setSelected("0");
+    decide(undefined);
+    invoke.focus({ preventScroll: true });
   }
   function investigate() {
-    if (busy() || failed()) {
-      window.clearTimeout(timer);
-      setStage(-1);
-      setRetried(false);
-      invoke.focus();
-      return;
-    }
-    if (!done()) run(0);
+    if (stage() >= 0) return clearReview();
+    setPlaying(false);
+    run(0);
     investigation.focus({ preventScroll: true });
     investigation.scrollIntoView({ block: "nearest" });
+  }
+  function replay() {
+    if (playing()) {
+      setPlaying(false);
+      return;
+    }
+    seek(onset);
+    setPlaying(true);
   }
   const trace = createMemo(() => {
     const spans = r.checks.map((c, i) => ({
@@ -397,7 +468,7 @@ function Case(p: { record: Incident }) {
   }
   const status = () =>
     failed()
-      ? "Signal query timed out. Retry with the local buffer."
+      ? "Signal check timed out. Retry from the recording."
       : done()
         ? r.finding
         : busy()
@@ -406,30 +477,92 @@ function Case(p: { record: Incident }) {
   return (
     <>
       <div class="bb-title">
-        <div>
-          <div class="bb-kicker">
-            <b>{r.machine}</b>
-            <span> / </span> {r.end} <span> / </span> <strong>TRIPPED</strong>
+        <div class="bb-incident">
+          <div class="op-meta">
+            {r.machine} · Trip at {r.end}
           </div>
-          <h1>{r.title}</h1>
+          <h1 class="op-title">{r.title}</h1>
         </div>
-        <Button class="bb-action" ref={invoke} onClick={investigate}>
-          <Icon name={busy() ? "pause" : done() ? "check" : "flow"} />
-          {busy()
-            ? "Stop analysis"
-            : done()
-              ? "See findings"
-              : failed()
-                ? "Cancel analysis"
-                : "Investigate"}
-        </Button>
+        <Deck time={time()} record={r} playing={playing()} />
+        <Row>
+          <Button tone="primary" onClick={replay}>
+            <Icon name={playing() ? "pause" : "play"} size={16} />
+            {playing() ? "Pause replay" : "Replay last " + r.lead + " s"}
+          </Button>
+          <Button ref={invoke} onClick={investigate}>
+            <Icon name={stage() >= 0 ? "close" : "search"} size={16} />
+            {busy()
+              ? "Stop analysis"
+              : done()
+                ? "Reset"
+                : failed()
+                  ? "Cancel analysis"
+                  : "Investigate"}
+          </Button>
+        </Row>
       </div>
+      <LiveRegion message={status()} />
+      <Show when={stage() >= 0}>
+        <section
+          class="op-panel bb-agent"
+          aria-label="Investigation"
+          tabIndex={-1}
+          ref={investigation}
+        >
+          <Show
+            when={done()}
+            fallback={
+              <>
+                <div class="bb-process">
+                  <span class="op-meta">Simulated checks</span>
+                  <Show
+                    when={!failed()}
+                    fallback={<Notice status="error">{status()}</Notice>}
+                  >
+                    <Meter
+                      label={r.checks[stage()]?.title ?? ""}
+                      value={stage() + 1}
+                      max={r.checks.length}
+                    />
+                  </Show>
+                </div>
+                <ToolCall
+                  name={r.checks[stage()]?.tool ?? ""}
+                  input={r.machine + " / " + r.start + " – " + r.end}
+                  state={failed() ? "error" : "running"}
+                  onRetry={() => {
+                    setRetried(true);
+                    run(1);
+                    investigation.focus({ preventScroll: true });
+                  }}
+                />
+              </>
+            }
+          >
+            <div>
+              <div class="op-meta">First warning · {r.lead} s before trip</div>
+              <h2>{r.events[1].title}</h2>
+            </div>
+            <Row>
+              <Button tone="quiet" onClick={() => open("trace")}>
+                Tool trace <Icon name="up" size={14} />
+              </Button>
+              <Button onClick={() => open("rule")}>Test a rule</Button>
+              <Button tone="primary" onClick={() => open("report")}>
+                Review report
+              </Button>
+            </Row>
+          </Show>
+        </section>
+      </Show>
       <div class="bb-layout">
         <Signals
           record={r}
           time={time()}
           playing={playing()}
           seek={seek}
+          pin={pin()}
+          setPin={setPin}
           slider={(e) => (playhead = e)}
           playingChange={setPlaying}
           advance={() => {
@@ -437,159 +570,44 @@ function Case(p: { record: Incident }) {
             else setTime((t) => t + 1);
           }}
         />
-        <section class="bb-box bb-diagram">
+        <section class="op-panel bb-diagram">
           <div class="bb-strip">
             <h2>
               <Icon name="layers" />
-              Spindle assembly
+              Spindle
             </h2>
-            <button class="bb-link" onClick={() => open("map")}>
+            <Button
+              tone="quiet"
+              onClick={() => {
+                setNode(String(Math.max(1, r.events.indexOf(event()))));
+                open("map");
+              }}
+            >
               Signal map <Icon name="up" size={14} />
-            </button>
+            </Button>
           </div>
-          <div class="bb-drawing">
+          <div class="bb-drawing" data-playing={playing()}>
             <Spindle sample={sample()} incident={r} />
           </div>
-          <div class="bb-caption">
-            <span data-level={event().severity}>{event().title}</span>
-            <p>{event().detail}</p>
-          </div>
-        </section>
-        <section class="bb-box bb-log">
-          <div class="bb-strip">
-            <h2>
-              <Icon name="clock" />
-              Event log
-            </h2>
-            <span class="bb-meta">05 events</span>
-          </div>
-          <For each={r.events}>
-            {(e) => (
-              <button
-                class="bb-event"
-                aria-pressed={event() === e}
-                onClick={() => jump(e.t)}
-              >
-                <time>{e.time}</time>
-                <i data-level={e.severity} />
-                <span>{e.title}</span>
-                <small>{offset(e.t)}</small>
-                <Icon name="arrow" size={15} />
-              </button>
-            )}
-          </For>
-        </section>
-        <section
-          class="bb-box bb-agent"
-          aria-label="Investigation"
-          tabIndex={-1}
-          ref={investigation}
-        >
-          <LiveRegion message={status()} />
-          <div class="bb-strip">
-            <h2>
-              <Icon name="flow" />
-              Investigation
-            </h2>
-            <Show
-              when={done()}
-              fallback={<span class="bb-meta">Scripted agent</span>}
-            >
-              <button class="bb-link" onClick={() => open("trace")}>
-                Tool trace <Icon name="up" size={14} />
-              </button>
-            </Show>
-          </div>
-          <div class="bb-body">
-            <Show
-              when={stage() >= 0}
-              fallback={
-                <>
-                  <h3>What changed before the trip?</h3>
-                  <p>
-                    Replay three tool calls to find the first warning and check
-                    it against the other signals.
-                  </p>
-                  <Button onClick={investigate}>
-                    <Icon name="play" size={16} />
-                    Run investigation
-                  </Button>
-                </>
-              }
-            >
-              <Show
-                when={done()}
-                fallback={
-                  <>
-                    <For each={r.checks}>
-                      {(check, i) => (
-                        <Show when={i() <= stage()}>
-                          <ToolCall
-                            name={check.tool}
-                            input={r.machine + " / " + r.start + " – " + r.end}
-                            state={
-                              i() < stage()
-                                ? "done"
-                                : failed()
-                                  ? "error"
-                                  : "running"
-                            }
-                            output={
-                              i() < stage()
-                                ? check.detail
-                                : failed()
-                                  ? "Timeout. No samples returned."
-                                  : undefined
-                            }
-                            onRetry={() => {
-                              setRetried(true);
-                              run(1);
-                              investigation.focus({ preventScroll: true });
-                            }}
-                          />
-                        </Show>
-                      )}
-                    </For>
-                    <Show when={failed()}>
-                      <p>{status()}</p>
-                    </Show>
-                    <Button tone="quiet" onClick={investigate}>
-                      {failed() ? "Cancel" : "Stop"}
-                    </Button>
-                  </>
-                }
-              >
-                <h3>
-                  {r.id === "coolant" ? "Pressure drop" : "Vibration spike"} ·{" "}
-                  {r.lead} s early
-                </h3>
-                <p>{r.finding}</p>
-                <Row>
-                  <Button onClick={() => open("report")}>
-                    <Icon name="book" size={16} />
-                    Review report
-                  </Button>
-                  <button class="bb-link" onClick={() => open("rule")}>
-                    Test a rule
-                  </button>
-                  <button
-                    class="bb-link"
-                    onClick={() => {
-                      setStage(-1);
-                      setRetried(false);
-                      setSelected("0");
-                      decide(undefined);
-                      invoke.focus();
-                    }}
-                  >
-                    Reset
-                  </button>
-                </Row>
-              </Show>
-            </Show>
-          </div>
+          <p class="bb-caption">{event().detail}</p>
         </section>
       </div>
+      <nav class="bb-log" aria-label="Jump to event">
+        <For each={r.events}>
+          {(e) => (
+            <button
+              type="button"
+              class="bb-event"
+              aria-pressed={event() === e}
+              onClick={() => jump(e.t)}
+            >
+              <time>{e.time}</time>
+              <span data-level={e.severity}>{e.title}</span>
+              <small>{offset(e.t)}</small>
+            </button>
+          )}
+        </For>
+      </nav>
       <Show when={modal()}>
         {(kind) => (
           <Dialog
@@ -606,27 +624,37 @@ function Case(p: { record: Incident }) {
             onClose={() => setModal(undefined)}
           >
             <Show when={kind() === "rule"}>
-              <RuleLab record={r} jump={jump} />
+              <RuleLab
+                record={r}
+                jump={jump}
+                threshold={threshold()}
+                count={count()}
+                setThreshold={setThreshold}
+                setCount={setCount}
+              />
             </Show>
             <Show when={kind() === "report"}>
               <strong>
                 {r.machine} / {r.title} · {r.end}
               </strong>
               <p>{r.finding}</p>
-              <For each={[r.events[1], r.events[2], r.events[4]]}>
-                {(e) => (
-                  <div class="bb-evidence">
-                    <time>{e.time}</time> {e.detail}
-                  </div>
-                )}
-              </For>
+              <Disclosure label="Review the evidence">
+                <Table
+                  caption="Recorded events"
+                  columns={["Time", "Observation"]}
+                  rows={r.events.slice(1).map((e) => [e.time, e.detail])}
+                  rowHeaders
+                />
+              </Disclosure>
               <p>{r.next}</p>
-              <ApprovalPrompt
-                label="Approve this local report?"
-                detail="Synthetic evidence only. Approval enables a text download. Nothing is sent to a machine."
-                decision={decision()}
-                onDecide={decide}
-              />
+              <div ref={approval}>
+                <ApprovalPrompt
+                  label="Approve this local report?"
+                  detail="Download a text file. Nothing is sent to the machine."
+                  decision={decision()}
+                  onDecide={decide}
+                />
+              </div>
               <Show when={decision() === "approved"}>
                 <Button onClick={download}>
                   <Icon name="download" />
@@ -634,7 +662,16 @@ function Case(p: { record: Incident }) {
                 </Button>
               </Show>
               <Show when={decision() === "declined"}>
-                <Button onClick={() => decide(undefined)}>Reconsider</Button>
+                <Button
+                  onClick={() => {
+                    decide(undefined);
+                    approval
+                      .querySelector<HTMLElement>(".op-approval")
+                      ?.focus();
+                  }}
+                >
+                  Reconsider
+                </Button>
               </Show>
             </Show>
             <Show when={kind() === "trace"}>
@@ -646,11 +683,7 @@ function Case(p: { record: Incident }) {
               />
               <Show
                 when={r.checks[+selected()]}
-                fallback={
-                  <p>
-                    The signal query timed out. A retry read the local buffer.
-                  </p>
-                }
+                fallback={<p>The retry used the saved recording.</p>}
               >
                 {(check) => (
                   <>
@@ -669,10 +702,7 @@ function Case(p: { record: Incident }) {
               </Show>
             </Show>
             <Show when={kind() === "map"}>
-              <p>
-                Follow the recorded sequence. An earlier warning alone cannot
-                establish a cause.
-              </p>
+              <p>Pick an event to jump to its reading.</p>
               <NetworkGraph
                 label="Recorded sequence"
                 nodes={r.events.slice(1).map((e, i) => ({
@@ -712,19 +742,18 @@ export function Blackbox() {
       <div class="bb-head">
         <div class="bb-brand">
           <i aria-hidden="true" />
-          BLACKBOX <span>Incident recorder</span>
-          <small>Synthetic data</small>
+          BLACKBOX <Badge>Simulation</Badge>
         </div>
         <div class="bb-select">
-          <span class="bb-meta">Synthetic data</span>
           <select
             id="bb-theme"
+            class="op-input"
             aria-label="Theme"
             onChange={(e) => {
               document.documentElement.dataset.theme = e.currentTarget.value;
             }}
           >
-            <For each={["Ink", "Night", "Pop", "Mono"]}>
+            <For each={["Pop", "Ink", "Night", "Mono"]}>
               {(theme) => (
                 <option value={"overprint-" + theme.toLowerCase()}>
                   {theme}
@@ -733,6 +762,7 @@ export function Blackbox() {
             </For>
           </select>
           <select
+            class="op-input"
             aria-label="Recording"
             value={record().id}
             onChange={(e) =>

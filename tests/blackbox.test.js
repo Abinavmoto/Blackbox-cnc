@@ -65,6 +65,66 @@ test("BLACKBOX supports keyboard scrubbing and playback at phone width", async (
   assert.equal(await slider.inputValue(), "60");
 });
 
+test("each replay starts at its first warning and stops at the trip", async (t) => {
+  const { page, button, recording, slider } = await openRecorder(t, 390);
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:10Z"));
+  for (const [id, lead] of [
+    ["coolant", 18],
+    ["vibration", 11],
+  ]) {
+    await recording.selectOption(id);
+    await page.getByLabel("Playback speed").selectOption("1");
+    await slider.press("Home");
+    const replay = button("Replay last " + lead + " s");
+    await replay.tap();
+    assert.equal(await slider.inputValue(), String(60 - lead));
+    assert.ok(await button("Pause replay").isVisible());
+    await page.clock.runFor(1000);
+    assert.equal(await slider.inputValue(), String(61 - lead));
+    await page.clock.runFor(1000 * lead);
+    assert.equal(await slider.inputValue(), "60");
+    assert.ok(await replay.isVisible());
+  }
+});
+
+test("pinning compares the current reading with a fixed sample", async (t) => {
+  const { page, button, slider, recording } = await openRecorder(t, 320);
+  const deltas = page.locator(".bb-delta");
+  await button("Pin reading").tap();
+  await slider.press("End");
+  assert.deepEqual(await deltas.allTextContents(), [
+    "-1.7",
+    "+68 pp",
+    "+2.7",
+    "+1.5",
+  ]);
+  assert.match(
+    await slider.getAttribute("aria-valuetext"),
+    /Spindle load \+68 pp/,
+  );
+  await button("Unpin −18 s").tap();
+  assert.equal(await deltas.count(), 0);
+  assert.doesNotMatch(
+    await slider.getAttribute("aria-valuetext"),
+    /Change from pin/,
+  );
+  await button("Pin reading").tap();
+  await recording.selectOption("vibration");
+  assert.equal(await deltas.count(), 0);
+  assert.ok(await button("Pin reading").isVisible());
+});
+
+test("investigation leaves the user's scrubbed position alone", async (t) => {
+  const { button, slider } = await openRecorder(t);
+  await button("Investigate").click();
+  await button("Stop analysis").waitFor();
+  await slider.press("Home");
+  await slider.press("ArrowRight");
+  await button("Review report").waitFor();
+  assert.equal(await slider.inputValue(), "1");
+});
+
 test("a trace is inspectable and a report needs explicit approval", async (t) => {
   const { page, button, recording } = await openRecorder(t);
   const dialog = page.getByRole("dialog");
@@ -82,6 +142,11 @@ test("a trace is inspectable and a report needs explicit approval", async (t) =>
   await button("Decline").click();
   assert.equal(await button("Download report").isVisible(), false);
   await button("Reconsider").click();
+  assert.ok(
+    await dialog
+      .locator(".op-approval")
+      .evaluate((n) => n.contains(document.activeElement)),
+  );
   await button("Approve once").click();
   const download = page.waitForEvent("download");
   await button("Download report").click();
@@ -121,13 +186,16 @@ test("changing a rule recalculates its lead and jump time", async (t) => {
   await button("Test a rule").click();
   const dialog = page.getByRole("dialog");
   await button("Jump to 14:31:49").waitFor();
-  await dialog
-    .getByRole("slider", { name: "Consecutive samples" })
-    .press("ArrowRight");
+  const samples = dialog.getByRole("slider", { name: "Consecutive samples" });
+  const pressure = dialog.getByRole("slider", { name: "Pressure below" });
+  await samples.press("ArrowRight");
+  await pressure.press("ArrowRight");
   await button("Jump to 14:31:50").click();
   assert.equal(await slider.inputValue(), "43");
   await button("Test a rule").click();
-  await dialog.getByRole("slider", { name: "Pressure below" }).press("Home");
+  assert.equal(await samples.inputValue(), "2");
+  assert.equal(await pressure.inputValue(), "4.1");
+  await pressure.press("Home");
   assert.match(await dialog.innerText(), /No alert in this minute/);
 });
 
@@ -150,7 +218,7 @@ test("the map can jump to the trip and a recording switch cancels work", async (
 test("the offline document switches all four themes without losing playback position", async (t) => {
   const { page, slider } = await openRecorder(t, 390);
   const theme = page.getByLabel("Theme", { exact: true });
-  assert.equal(await theme.inputValue(), "overprint-ink");
+  assert.equal(await theme.inputValue(), "overprint-pop");
   await slider.press("Home");
   for (const name of ["night", "pop", "mono", "ink"]) {
     const value = "overprint-" + name;

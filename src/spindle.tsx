@@ -89,8 +89,8 @@ function housing() {
   return (
     <g>
       <path d="M142 31 186 11 250 40 206 60Z" fill={well} />
-      <path d="M142 31 206 60V113L142 84Z" fill={panel} />
-      <path d="M206 60 250 40V93L206 113Z" fill={rule} />
+      <path d="M142 31 206 60V113L142 84Z" fill="var(--op-yellow)" />
+      <path d="M206 60 250 40V93L206 113Z" fill="var(--op-orange)" />
       <path
         d="M142 78l64 29 44-20 M142 36l64 29 44-20"
         fill="none"
@@ -230,8 +230,9 @@ export function Spindle(p: { sample: Sample; incident: Incident }) {
           <path d="M-8-5q8 3 16 0M-5 11q5 2 10 0" />
         </g>
         <path
+          class="bb-water"
           d="M152 152Q170 168 189 203 M149 154Q169 175 185 205"
-          stroke-dasharray={s().pressure < 4 ? "3 6" : "none"}
+          stroke-dasharray={s().pressure < 4 ? "3 6" : "8 1"}
           stroke-width="1.6"
         />
         <path
@@ -240,6 +241,7 @@ export function Spindle(p: { sample: Sample; incident: Incident }) {
         />
       </g>
       <path
+        class="bb-shake"
         d="M228 125q9 5 0 11m5-15q16 10 0 19m5-23q24 14 0 27"
         stroke={vibration()}
         opacity={s().vibration > 4.5 ? "1" : ".52"}

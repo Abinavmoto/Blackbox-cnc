@@ -9,8 +9,8 @@ body {
 }
 .bound {
   margin-inline: auto;
-  width: 94%;
-  max-width: 1320px;
+  width: min(91%, 1240px);
+  max-width: 1240px;
 }
 .op main:focus-visible {
   outline-offset: -3px;
