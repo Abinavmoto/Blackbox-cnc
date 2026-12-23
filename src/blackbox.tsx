@@ -28,6 +28,9 @@ import { TraceWaterfall } from "../vendor/overprint/src/telemetry";
 import { NetworkGraph } from "../vendor/overprint/src/graph";
 import { RankedBars } from "../vendor/overprint/src/charts";
 import { incidents, firstAlert, type Incident, type Signal } from "./recorder";
+import type { Session } from "./data-types";
+import { Dashboard } from "./dashboard";
+import { ImportView } from "./import-view";
 import { Deck } from "./deck";
 import { Spindle } from "./spindle";
 
@@ -64,8 +67,8 @@ function Signals(p: Playback) {
       (change > 0 ? "+" : "") + fmt(key, change) + (key === "load" ? " pp" : "")
     );
   };
-  const current = createMemo(() =>
-    p.record.events.filter((e) => e.t <= p.time).at(-1)!,
+  const current = createMemo(
+    () => p.record.events.filter((e) => e.t <= p.time).at(-1)!,
   );
   createEffect(() => {
     if (!p.playing) return;
@@ -737,12 +740,46 @@ function Case(p: { record: Incident }) {
 
 export function Blackbox() {
   const [record, choose] = createSignal(incidents[0]);
+  const [session, update] = createSignal<Session>();
+  const [flow, change] = createSignal<"new" | "edit" | undefined>(
+    location.hash === "#import" ? "new" : undefined,
+  );
+  let hasNotes = false;
+  function top() {
+    window.scrollTo(0, 0);
+    queueMicrotask(() =>
+      document
+        .querySelector<HTMLElement>(".bb-step h1")
+        ?.focus({ preventScroll: true }),
+    );
+  }
+  function replace(next?: Session) {
+    if (
+      hasNotes &&
+      !window.confirm(
+        "Changing this recording will clear your notes. Continue?",
+      )
+    )
+      return;
+    hasNotes = false;
+    update(next);
+    change(undefined);
+    top();
+  }
+  function start(mode?: "edit" | "new") {
+    change(mode);
+    top();
+  }
+
   return (
     <div class="bb">
       <div class="bb-head">
         <div class="bb-brand">
           <i aria-hidden="true" />
-          BLACKBOX <Badge>Simulation</Badge>
+          BLACKBOX{" "}
+          <Badge>
+            {flow() ? "Import" : (session()?.source.kind ?? "Simulation")}
+          </Badge>
         </div>
         <div class="bb-select">
           <select
@@ -761,26 +798,76 @@ export function Blackbox() {
               )}
             </For>
           </select>
-          <select
-            class="op-input"
-            aria-label="Recording"
-            value={record().id}
-            onChange={(e) =>
-              choose(incidents.find((r) => r.id === e.currentTarget.value)!)
-            }
-          >
-            <For each={incidents}>
-              {(r) => (
-                <option value={r.id}>
-                  {r.machine} · {r.title}
-                </option>
-              )}
-            </For>
-          </select>
+          <Show when={!flow()}>
+            <Show
+              when={session()}
+              fallback={
+                <select
+                  class="op-input"
+                  aria-label="Recording"
+                  value={record().id}
+                  onChange={(e) =>
+                    choose(
+                      incidents.find((r) => r.id === e.currentTarget.value)!,
+                    )
+                  }
+                >
+                  <For each={incidents}>
+                    {(r) => (
+                      <option value={r.id}>
+                        {r.machine} · {r.title}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              }
+            >
+              <Button onClick={() => start("edit")}>Edit tags</Button>
+              <Button tone="quiet" onClick={() => replace()}>
+                Close log
+              </Button>
+            </Show>
+            <Button
+              class="bx-import"
+              tone="primary"
+              onClick={() => start("new")}
+            >
+              <Icon name="plus" />
+              Import CSV
+            </Button>
+          </Show>
         </div>
       </div>
-      <Show when={record()} keyed>
-        {(r) => <Case record={r} />}
+      <Show when={flow()}>
+        {(mode) => (
+          <ImportView
+            edit={mode() === "edit"}
+            previous={session()}
+            close={() => start()}
+            accept={replace}
+          />
+        )}
+      </Show>
+      <Show
+        when={session()}
+        keyed
+        fallback={
+          <Show when={!flow()}>
+            <Show when={record()} keyed>
+              {(r) => <Case record={r} />}
+            </Show>
+          </Show>
+        }
+      >
+        {(current) => (
+          <div hidden={!!flow()}>
+            <Dashboard
+              session={current}
+              active={!flow()}
+              dirty={(v) => (hasNotes = v)}
+            />
+          </div>
+        )}
       </Show>
     </div>
   );

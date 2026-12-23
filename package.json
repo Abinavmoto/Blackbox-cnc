@@ -2,7 +2,7 @@
   "name": "blackbox-cnc",
   "version": "0.1.0",
   "private": true,
-  "description": "Replay CNC incidents, inspect synchronized telemetry and test early warning rules in an offline browser demo.",
+  "description": "Investigate machine breakdowns from CSV or JSON exports, replay signals and test warnings in the browser.",
   "type": "module",
   "engines": {
     "node": ">=24"
